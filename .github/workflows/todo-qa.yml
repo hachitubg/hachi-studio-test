@@ -1,7 +1,7 @@
 name: Todo browser QA
 on:
-  push:
-    branches: ["hachi/todo-list-mvp"]
+  pull_request:
+    branches: [main]
     paths-ignore: ["docs/**", "README.md"]
 
 permissions:
@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   chromium:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
