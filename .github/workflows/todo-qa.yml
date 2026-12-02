@@ -24,8 +24,10 @@ jobs:
       - name: Install pinned QA runtime
         run: |
           npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          google-chrome --version
       - name: Run independent Todo acceptance tests
+        env:
+          TODO_BROWSER_CHANNEL: chrome
         run: npm test
       - name: Export synthetic screenshots to the run log
         shell: bash
