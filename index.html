@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Việc cần làm</title>
+<style>
+:root {
+  color-scheme:light; --ink:#153329; --jade:#176249; --soft:#486157;
+  --line:#d8e4dd; --mist:#e8f3ec; --danger:#8b3029;
+  font:16px/1.5 system-ui,sans-serif; color:var(--ink); background:#f2f6f3;
+}
+* {box-sizing:border-box}
+body {margin:0; min-height:100vh; background:radial-gradient(ellipse at 92% 0%,#deede4,transparent 58%)}
+main {width:min(760px,calc(100% - 2rem)); margin:auto; padding:clamp(2rem,8vw,5rem) 0 3rem}
+h1,h2,p {margin:0}
+h1 {font-size:clamp(2.35rem,8vw,4.3rem); line-height:1.04; letter-spacing:-.065em}
+h2 {font-size:1.1rem}
+.kicker {display:flex; align-items:center; gap:.6rem; margin-bottom:.9rem; color:var(--jade); font-size:.75rem; letter-spacing:.15em; text-transform:uppercase; font-weight:800}
+.mark {display:grid; place-items:center; width:2rem; height:2rem; border-radius:11px; background:var(--jade); color:#fff; font-size:1rem; letter-spacing:0}
+.intro {margin:.8rem 0 1.6rem; color:var(--soft)}
+.progress-card {background:#e4efe8; border:1px solid #cddfd3; border-radius:18px; padding:1rem 1.25rem; margin-bottom:1rem}
+.progress-label {display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; flex-wrap:wrap; margin-bottom:.5rem}
+#summary {font-size:.875rem; color:var(--soft); font-variant-numeric:tabular-nums}
+progress {display:block; width:100%; height:.6rem; overflow:hidden; border:0; border-radius:1rem; color:var(--jade); background:#cadfd1}
+progress::-webkit-progress-bar {background:#cadfd1}
+progress::-webkit-progress-value {background:var(--jade); border-radius:1rem}
+progress::-moz-progress-bar {background:var(--jade); border-radius:1rem}
+.panel {padding:clamp(.9rem,4vw,1.6rem); border:1px solid var(--line); border-radius:22px; background:#fff; box-shadow:0 12px 40px #1533290c}
+label {font-weight:650}
+.add-row,.edit-row,.edit-actions,.task-actions,.notice {display:flex; align-items:center; gap:.5rem}
+.add-row {margin-top:.4rem}
+button,input {font:inherit}
+button {cursor:pointer; min-height:44px; min-width:44px; border:1px solid transparent; border-radius:10px; padding:.55rem .8rem; background:var(--mist); color:var(--ink); font-size:.9rem; font-weight:700}
+button:hover {background:#dcebe1}
+.primary {flex:none; background:var(--jade); color:#fff}
+.primary:hover {background:#114f3a}
+:focus-visible {outline:3px solid #2e735c; outline-offset:3px}
+input[type=text] {width:100%; min-width:0; min-height:46px; padding:.65rem .8rem; border:1px solid #9db6a8; border-radius:10px; color:var(--ink); background:#fff}
+input[aria-invalid=true] {border-color:var(--danger)}
+.error {margin-top:.4rem; color:var(--danger); font-size:.875rem}
+.warning {margin-bottom:1rem; padding:.75rem; border-radius:10px; color:#64451e; background:#fcf0d7}
+.toolbar {margin-top:1.35rem; padding-bottom:.8rem; border-bottom:1px solid var(--line)}
+.filters {display:flex; flex-wrap:wrap; gap:.3rem; margin-top:.4rem}
+.filters button {background:transparent; padding:.45rem .55rem; font-size:.85rem}
+.filters button:hover {background:#f2f6f3}
+.filters button[aria-pressed=true] {background:var(--mist); color:#104d38}
+ul {padding:0; margin:0; list-style:none}
+.task {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.35rem .65rem; padding:.6rem 0; border-bottom:1px solid var(--line)}
+.check {display:flex; align-items:center; gap:.4rem; min-width:0; min-height:44px; cursor:pointer}
+.check-wrap {width:44px; height:44px; display:grid; place-items:center; flex:none}
+.check input {width:22px; height:22px; accent-color:var(--jade); margin:0; cursor:pointer}
+.title {overflow-wrap:anywhere}
+.done .title {color:var(--soft); text-decoration:line-through}
+.task-actions button {background:#f1f5f2; padding:.4rem .55rem}
+.task-actions button:hover {background:var(--mist)}
+.task-actions .delete {color:var(--danger)}
+.edit {grid-column:1 / -1}
+.edit-row {align-items:stretch; margin-top:.3rem; flex-wrap:wrap}
+.edit-row input {flex:1 1 12rem}
+.empty {padding:2rem .65rem; text-align:center; color:var(--soft)}
+.empty strong {display:block; color:var(--ink); margin-bottom:.25rem}
+.notice {justify-content:space-between; margin-top:1rem; border-radius:10px; padding:.3rem .5rem .3rem .75rem; background:#edf6f0}
+.footer {margin:1rem 0 0; text-align:center; color:var(--soft); font-size:.85rem}
+[hidden] {display:none!important}
+.sr-only {position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0}
+@media(max-width:420px) {
+  .add-row {align-items:stretch; flex-direction:column}
+  .check {gap:.2rem}
+  .check-wrap {width:34px}
+  .task {gap:.3rem}
+  .task-actions {gap:.25rem}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="kicker"><span class="mark" aria-hidden="true">✓</span> Hachi Studio</p>
+    <h1>Việc cần làm</h1>
+    <p class="intro">Ghi lại điều cần làm và theo dõi từng việc đã xong.</p>
+  </header>
+  <section class="progress-card" aria-labelledby="progress-label">
+    <div class="progress-label"><h2 id="progress-label">Tiến độ</h2><p id="summary">0 / 0 việc đã xong</p></div>
+    <progress id="progress" aria-labelledby="progress-label" aria-describedby="summary" value="0" max="1"></progress>
+  </section>
+  <section class="panel" aria-labelledby="list-label">
+    <p id="storage-error" class="warning" role="alert" hidden>Hiện không thể lưu trên trình duyệt. Các thay đổi mới có thể mất khi tải lại trang.</p>
+    <p id="write-conflict" class="warning" role="alert" hidden></p>
+    <form id="add-form" novalidate>
+      <label for="task-title">Việc mới</label>
+      <div class="add-row">
+        <input id="task-title" type="text" maxlength="200" autocomplete="off" placeholder="Ví dụ: Đọc tài liệu dự án" aria-describedby="add-error">
+        <button class="primary" type="submit">Thêm việc</button>
+      </div>
+      <p id="add-error" class="error" hidden>Nhập tên công việc trước khi thêm.</p>
+    </form>
+    <div class="toolbar">
+      <h2 id="list-label">Danh sách công việc</h2>
+      <div id="filters" class="filters" role="group" aria-label="Lọc công việc">
+        <button type="button" data-filter="all" aria-pressed="true">Tất cả</button>
+        <button type="button" data-filter="active" aria-pressed="false">Đang làm</button>
+        <button type="button" data-filter="done" aria-pressed="false">Đã xong</button>
+      </div>
+    </div>
+    <ul id="task-list" role="list" aria-labelledby="list-label"></ul>
+    <p id="empty" class="empty" hidden><strong></strong><span></span></p>
+    <div id="undo-notice" class="notice" hidden>
+      <span>Đã xóa công việc.</span>
+      <button id="undo" type="button">Hoàn tác</button>
+    </div>
+    <p id="status" class="sr-only" role="status" aria-atomic="true"></p>
+  </section>
+  <p class="footer">Công việc chỉ lưu trên trình duyệt này.</p>
+</main>
+<script>
+(() => {
+  'use strict';
+  const KEY = 'hachi-todo-v1';
+  const $ = id => document.getElementById(id);
+  const list = $('task-list'), add = $('task-title'), filters = $('filters');
+  const storageError = $('storage-error'), undoNotice = $('undo-notice');
+  const states = {
+    all: ['Chưa có công việc nào', 'Thêm việc đầu tiên bằng ô phía trên.'],
+    active: ['Không có việc đang làm', 'Thêm việc mới hoặc mở lại một việc đã xong.'],
+    done: ['Chưa có việc đã xong', 'Đánh dấu hoàn thành để xem công việc tại đây.']
+  };
+  const locks = window.navigator?.locks;
+  const conflict = $('write-conflict');
+  const tabId = Math.random().toString(36).slice(2);
+  let tasks = [], filter = 'all', editing = null, erased = null, sequence = 0;
+  let memoryOnly = !locks, adding = false;
+
+  function readTasks() {
+    const raw = localStorage.getItem(KEY);
+    if (raw === null) return [];
+    const data = JSON.parse(raw);
+    const seen = new Set();
+    if (!Array.isArray(data) || !data.every(task => {
+      if (!task || typeof task.id !== 'string' || seen.has(task.id) ||
+          typeof task.title !== 'string' || !task.title.trim() ||
+          typeof task.done !== 'boolean') return false;
+      seen.add(task.id);
+      return true;
+    })) throw new Error('Invalid stored data');
+    return data;
+  }
+  try {
+    tasks = readTasks();
+  } catch {
+    memoryOnly = true;
+  }
+  storageError.hidden = !memoryOnly;
+
+  // Re-read and write the shared snapshot while holding the same exclusive
+  // origin lock in every tab. Do not write unprotected if the lock is unavailable.
+  function mutate(change, after, settled = () => {}) {
+    const apply = () => {
+      let current = tasks.map(task => ({...task}));
+      if (!memoryOnly) {
+        try {
+          current = readTasks();
+        } catch {
+          memoryOnly = true;
+        }
+      }
+      const error = change(current);
+      if (!error && !memoryOnly) {
+        try {
+          localStorage.setItem(KEY, JSON.stringify(current));
+        } catch {
+          memoryOnly = true;
+        }
+      }
+      tasks = current;
+      storageError.hidden = !memoryOnly;
+      conflict.hidden = !error;
+      conflict.textContent = error || '';
+      if (error) {
+        render();
+        return;
+      }
+      after();
+    };
+    if (memoryOnly) {
+      try { apply(); } finally { settled(); }
+      return;
+    }
+    let entered = false;
+    Promise.resolve().then(() => locks.request(KEY, () => {
+      entered = true;
+      apply();
+    })).catch(error => {
+      if (entered) throw error;
+      memoryOnly = true;
+      apply();
+    }).finally(settled);
+  }
+  window.addEventListener('storage', event => {
+    if (memoryOnly || (event.key !== KEY && event.key !== null)) return;
+    try {
+      const active = document.activeElement;
+      const row = active?.closest('li.task');
+      const action = active?.dataset?.action;
+      const selection = action === 'edit-input'
+        ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+      tasks = readTasks();
+      render();
+      if (row && action) {
+        focusAction(row.dataset.id, action);
+        if (selection) $('edit-title')?.setSelectionRange(...selection);
+      }
+    } catch {
+      // A later action re-checks storage under the lock before persisting.
+      storageError.hidden = false;
+    }
+  });
+  function make(tag, text, className) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (className) el.className = className;
+    return el;
+  }
+  function button(text, action, className) {
+    const el = make('button', text, className);
+    el.type = 'button';
+    el.dataset.action = action;
+    return el;
+  }
+  function visible() {
+    return tasks.filter(task => filter === 'all' || task.done === (filter === 'done'));
+  }
+  function setError(input, message, invalid) {
+    message.hidden = !invalid;
+    if (invalid) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+  function say(text) {
+    $('status').textContent = text;
+  }
+  function selectFilter(value) {
+    filter = value;
+    for (const button of filters.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+    }
+  }
+  function focusAction(id, action) {
+    const row = [...list.children].find(item => item.dataset.id === id);
+    (row?.querySelector('[data-action="' + action + '"]') ||
+      row?.querySelector('[data-action="edit-input"]') || add).focus();
+  }
+  function render() {
+    const done = tasks.filter(task => task.done).length, rows = visible();
+    $('summary').textContent = done + ' / ' + tasks.length + ' việc đã xong';
+    $('progress').max = tasks.length || 1;
+    $('progress').value = done;
+    undoNotice.hidden = !erased;
+    const empty = $('empty');
+    empty.hidden = rows.length > 0;
+    empty.firstElementChild.textContent = states[filter][0];
+    empty.lastElementChild.textContent = states[filter][1];
+    // Keep a local draft visible if another tab deleted its task.
+    if (editing && !tasks.some(task => task.id === editing.id) &&
+        (filter === 'all' || editing.task.done === (filter === 'done'))) {
+      rows.unshift(editing.task);
+      empty.hidden = true;
+    }
+    list.replaceChildren(...rows.map(makeRow));
+  }
+  function makeRow(task) {
+    const row = make('li', '', 'task' + (task.done ? ' done' : ''));
+    row.dataset.id = task.id;
+    if (editing?.id === task.id) {
+      const form = make('form', '', 'edit');
+      form.noValidate = true;
+      const label = make('label', 'Sửa tên công việc');
+      label.htmlFor = 'edit-title';
+      const input = make('input');
+      input.type = 'text';
+      input.id = 'edit-title';
+      input.dataset.action = 'edit-input';
+      input.value = editing.draft;
+      input.maxLength = 200;
+      input.setAttribute('aria-describedby', 'edit-error');
+      const error = make('p', 'Tên công việc không được để trống.', 'error');
+      error.id = 'edit-error';
+      setError(input, error, editing.invalid);
+      const actions = make('div', '', 'edit-actions');
+      const commit = button('Lưu', 'save', 'primary');
+      commit.type = 'submit';
+      const cancel = button('Hủy', 'cancel');
+      actions.append(commit, cancel);
+      const fields = make('div', '', 'edit-row');
+      fields.append(input, actions);
+      form.append(label, fields, error);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const title = input.value.trim();
+        if (!title) {
+          editing.invalid = true;
+          setError(input, error, true);
+          input.focus();
+          return;
+        }
+        const draft = editing;
+        if (draft.pending) return;
+        draft.pending = true;
+        mutate(current => {
+          const latest = current.find(item => item.id === task.id);
+          if (!latest || (latest.title !== draft.task.title && latest.title !== title)) {
+            return 'Thẻ khác đã đổi hoặc xóa việc này. Hãy sao chép bản nháp nếu cần, rồi hủy và kiểm tra lại.';
+          }
+          latest.title = title;
+        }, () => {
+          if (editing === draft) editing = null;
+          render();
+          focusAction(task.id, 'edit');
+          say('Đã lưu thay đổi: ' + title);
+        }, () => {
+          draft.pending = false;
+          if (editing === draft && !conflict.hidden) focusAction(task.id, 'edit-input');
+        });
+      });
+      const cancelEdit = () => {
+        if (editing.pending) return;
+        editing = null;
+        conflict.hidden = true;
+        render();
+        focusAction(task.id, 'edit');
+        say('Đã hủy chỉnh sửa.');
+      };
+      input.addEventListener('input', () => {
+        editing.draft = input.value;
+        editing.invalid = false;
+        setError(input, error, false);
+      });
+      form.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing) {
+          event.preventDefault();
+          cancelEdit();
+        }
+      });
+      cancel.addEventListener('click', cancelEdit);
+      row.append(form);
+      return row;
+    }
+    const label = make('label', '', 'check'), wrap = make('span', '', 'check-wrap');
+    const check = make('input');
+    check.type = 'checkbox';
+    check.checked = task.done;
+    check.dataset.action = 'toggle';
+    wrap.append(check);
+    label.append(wrap, make('span', task.title, 'title'));
+    const actions = make('div', '', 'task-actions');
+    const edit = button('Sửa', 'edit'), remove = button('Xóa', 'delete', 'delete');
+    edit.setAttribute('aria-label', 'Sửa: ' + task.title);
+    remove.setAttribute('aria-label', 'Xóa: ' + task.title);
+    actions.append(edit, remove);
+    row.append(label, actions);
+    function adjacent() {
+      const rows = visible(), index = rows.indexOf(task);
+      return rows[index + 1]?.id ?? rows[index - 1]?.id;
+    }
+    check.addEventListener('change', () => {
+      const next = adjacent();
+      const done = check.checked;
+      let latest;
+      mutate(current => {
+        latest = current.find(item => item.id === task.id);
+        if (!latest) return 'Việc này đã bị xóa ở thẻ khác.';
+        latest.done = done;
+      }, () => {
+        render();
+        focusAction(filter === 'all' ? task.id : next, 'toggle');
+        say((done ? 'Đã hoàn thành: ' : 'Đã mở lại: ') + latest.title);
+      });
+    });
+    edit.addEventListener('click', () => {
+      const original = editing && tasks.find(item => item.id === editing.id);
+      if (original && editing.draft !== original.title &&
+          !window.confirm('Bỏ bản chỉnh sửa chưa lưu để sửa công việc khác?')) return;
+      if (editing?.pending) return;
+      editing = {id:task.id, task:{...task}, draft:task.title, invalid:false};
+      conflict.hidden = true;
+      render();
+      const input = $('edit-title');
+      input.focus();
+      input.select();
+    });
+    remove.addEventListener('click', () => {
+      const next = adjacent();
+      let deleted;
+      mutate(current => {
+        const index = current.findIndex(item => item.id === task.id);
+        const latest = current[index];
+        if (!latest) return 'Việc này đã bị xóa ở thẻ khác.';
+        if (latest.title !== task.title || latest.done !== task.done) {
+          return 'Việc này đã thay đổi ở thẻ khác. Hãy kiểm tra lại trước khi xóa.';
+        }
+        deleted = {task:latest, index};
+        current.splice(index, 1);
+      }, () => {
+        erased = deleted;
+        render();
+        focusAction(next, 'delete');
+        say('Đã xóa: ' + task.title + '. Có thể hoàn tác.');
+      });
+    });
+    return row;
+  }
+  $('add-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const title = add.value.trim();
+    setError(add, $('add-error'), !title);
+    if (!title) {
+      add.focus();
+      return;
+    }
+    if (adding) return;
+    adding = true;
+    const submitted = add.value;
+    mutate(current => {
+      let id;
+      do {
+        id = typeof globalThis.crypto?.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : tabId + '-' + (++sequence).toString(36);
+      } while (current.some(task => task.id === id) || erased?.task.id === id);
+      current.unshift({id, title, done:false});
+    }, () => {
+      if (erased) erased.index++;
+      if (add.value === submitted) add.value = '';
+      if (filter === 'done') selectFilter('all');
+      render();
+      add.focus();
+      say('Đã thêm: ' + title);
+    }, () => { adding = false; });
+  });
+  add.addEventListener('input', () => setError(add, $('add-error'), false));
+  filters.addEventListener('click', event => {
+    const button = event.target.closest('button[data-filter]');
+    if (!button || button.dataset.filter === filter) return;
+    selectFilter(button.dataset.filter);
+    render();
+    say('Hiển thị ' + visible().length + ' công việc.');
+  });
+  $('undo').addEventListener('click', () => {
+    if (!erased) return;
+    const deleted = erased, {task, index} = deleted;
+    mutate(current => {
+      if (current.some(item => item.id === task.id)) return 'Việc này đã được khôi phục.';
+      current.splice(index, 0, task);
+    }, () => {
+      if (erased === deleted) erased = null;
+      if (!visible().includes(task)) selectFilter('all');
+      render();
+      focusAction(task.id, 'toggle');
+      say('Đã khôi phục: ' + task.title);
+    });
+  });
+  render();
+})();
+</script>
+</body>
+</html>
