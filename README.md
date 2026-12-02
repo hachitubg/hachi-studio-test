@@ -12,4 +12,4 @@ Dùng Node.js 20+ và Python 3. Chạy `npm install`, `npx playwright install ch
 
 ## Giới hạn
 
-Dữ liệu nằm trong trình duyệt và địa chỉ đang dùng, không đồng bộ sang thiết bị khác. Xóa dữ liệu trang cũng xóa danh sách. Giới hạn tên: 200 ký tự. Hoàn tác áp dụng cho lần xóa gần nhất trong phiên hiện tại. Không có triển khai production.
+Dữ liệu nằm trong trình duyệt và địa chỉ đang dùng, không đồng bộ sang thiết bị khác. Các thẻ cùng địa chỉ dùng khóa trình duyệt (Web Locks) để tránh ghi đè dữ liệu của nhau. Để lưu dữ liệu, dùng trình duyệt hỗ trợ Web Locks trên localhost hoặc HTTPS. Nếu không có khóa hoặc không ghi được dữ liệu, trang cảnh báo và giữ các thay đổi trong bộ nhớ đến khi tải lại. Xóa dữ liệu trang cũng xóa danh sách. Giới hạn tên: 200 ký tự. Hoàn tác áp dụng cho lần xóa gần nhất trong phiên hiện tại. Không có triển khai production.

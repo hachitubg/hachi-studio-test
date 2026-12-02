@@ -46,7 +46,7 @@ function boot(map = new Map(), denyWrite = false) {
   const document = { createElement(tag) { return new Element(this, tag); } };
   const elements = {};
   for (const id of [
-    'task-list', 'task-title', 'filters', 'storage-error', 'undo-notice',
+    'task-list', 'task-title', 'filters', 'storage-error', 'write-conflict', 'undo-notice',
     'summary', 'progress', 'empty', 'status', 'add-form', 'add-error', 'undo',
   ]) elements[id] = document.createElement(id);
 
@@ -72,7 +72,11 @@ function boot(map = new Map(), denyWrite = false) {
     },
   };
   new Function('document', 'localStorage', 'window', app)(
-    document, localStorage, { confirm: () => true },
+    document, localStorage, {
+      confirm: () => true,
+      addEventListener() {},
+      navigator: { locks: { request: (_name, callback) => Promise.resolve().then(callback) } },
+    },
   );
 
   return {
@@ -80,9 +84,11 @@ function boot(map = new Map(), denyWrite = false) {
     get stored() { return JSON.parse(map.get(key) ?? '[]'); },
     get rows() { return elements['task-list'].children; },
     get draft() { return document.getElementById('edit-title')?.value; },
-    add(value) {
+    wait: () => new Promise(resolve => setImmediate(resolve)),
+    async add(value) {
       elements['task-title'].value = value;
       elements['add-form'].dispatch('submit');
+      await this.wait();
     },
     filter(name) {
       elements.filters.dispatch('click', {
@@ -99,9 +105,10 @@ function boot(map = new Map(), denyWrite = false) {
       input.value = value;
       input.dispatch('input');
     },
-    submitEdit() {
+    async submitEdit() {
       this.rows.find(el => el.firstElementChild.tag === 'form')
         .firstElementChild.dispatch('submit');
+      await this.wait();
     },
   };
 }
@@ -111,48 +118,59 @@ function check(ok, description) {
   console.log('PASS ' + description);
 }
 
-const b = boot();
-check(!b.rows.length && !b.elements.empty.hidden, 'initial empty state');
-b.add('   ');
-check(!b.rows.length && !b.elements['add-error'].hidden, 'blank add rejected');
-b.add('  Alpha  ');
-b.add('Beta');
-check(b.stored.length === 2 && b.stored[1].title === 'Alpha', 'add, trim and persist');
+async function run() {
+  const b = boot();
+  check(!b.rows.length && !b.elements.empty.hidden, 'initial empty state');
+  await b.add('   ');
+  check(!b.rows.length && !b.elements['add-error'].hidden, 'blank add rejected');
+  await b.add('  Alpha  ');
+  await b.add('Beta');
+  check(b.stored.length === 2 && b.stored[1].title === 'Alpha', 'add, trim and persist');
 
-b.action('Alpha', 'edit').dispatch('click');
-b.editDraft('   ');
-b.submitEdit();
-check(b.stored[1].title === 'Alpha' &&
-  !b.document.getElementById('edit-error').hidden, 'blank edit rejected');
+  b.action('Alpha', 'edit').dispatch('click');
+  b.editDraft('   ');
+  await b.submitEdit();
+  check(b.stored[1].title === 'Alpha' &&
+    !b.document.getElementById('edit-error').hidden, 'blank edit rejected');
 
-b.editDraft('Đã sửa');
-const beta = b.action('Beta', 'toggle');
-beta.checked = true;
-beta.dispatch('change');
-check(b.draft === 'Đã sửa' && b.stored[0].done &&
-  b.elements.summary.textContent === '1 / 2 việc đã xong',
-'toggle and progress retain another task draft');
+  b.editDraft('Đã sửa');
+  const beta = b.action('Beta', 'toggle');
+  beta.checked = true;
+  beta.dispatch('change');
+  await b.wait();
+  check(b.draft === 'Đã sửa' && b.stored[0].done &&
+    b.elements.summary.textContent === '1 / 2 việc đã xong',
+  'toggle and progress retain another task draft');
 
-b.action('Beta', 'delete').dispatch('click');
-check(b.draft === 'Đã sửa' && b.stored.length === 1, 'delete retains another task draft');
-b.filter('done');
-check(b.draft === undefined && !b.rows.length, 'filter hides draft');
-b.filter('all');
-check(b.draft === 'Đã sửa', 'return filter restores draft');
-b.submitEdit();
-check(b.stored[0].title === 'Đã sửa', 'save exact draft and persist');
+  b.action('Beta', 'delete').dispatch('click');
+  await b.wait();
+  check(b.draft === 'Đã sửa' && b.stored.length === 1, 'delete retains another task draft');
+  b.filter('done');
+  check(b.draft === undefined && !b.rows.length, 'filter hides draft');
+  b.filter('all');
+  check(b.draft === 'Đã sửa', 'return filter restores draft');
+  await b.submitEdit();
+  check(b.stored[0].title === 'Đã sửa', 'save exact draft and persist');
 
-b.elements.undo.dispatch('click');
-check(b.stored.length === 2 && b.stored[0].title === 'Beta' && b.stored[0].done,
-  'undo restores task and completion state');
+  b.elements.undo.dispatch('click');
+  await b.wait();
+  check(b.stored.length === 2 && b.stored[0].title === 'Beta' && b.stored[0].done,
+    'undo restores task and completion state');
 
-const reboot = boot(b.map);
-check(reboot.rows.length === 2 && reboot.action('Beta', 'toggle').checked,
-  'reload rehydrates state');
-reboot.action('Beta', 'delete').dispatch('click');
-check(boot(b.map).rows.length === 1, 'deletion survives reload');
+  const reboot = boot(b.map);
+  check(reboot.rows.length === 2 && reboot.action('Beta', 'toggle').checked,
+    'reload rehydrates state');
+  reboot.action('Beta', 'delete').dispatch('click');
+  await reboot.wait();
+  check(boot(b.map).rows.length === 1, 'deletion survives reload');
 
-const denied = boot(new Map(), true);
-denied.add('Unsaved');
-check(denied.rows.length === 1 && !denied.elements['storage-error'].hidden &&
-  denied.stored.length === 0, 'storage denial warns while memory remains usable');
+  const denied = boot(new Map(), true);
+  await denied.add('Unsaved');
+  check(denied.rows.length === 1 && !denied.elements['storage-error'].hidden &&
+    denied.stored.length === 0, 'storage denial warns while memory remains usable');
+}
+
+run().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

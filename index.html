@@ -87,6 +87,7 @@ ul {padding:0; margin:0; list-style:none}
   </section>
   <section class="panel" aria-labelledby="list-label">
     <p id="storage-error" class="warning" role="alert" hidden>Hiện không thể lưu trên trình duyệt. Các thay đổi mới có thể mất khi tải lại trang.</p>
+    <p id="write-conflict" class="warning" role="alert" hidden></p>
     <form id="add-form" novalidate>
       <label for="task-title">Việc mới</label>
       <div class="add-row">
@@ -125,32 +126,96 @@ ul {padding:0; margin:0; list-style:none}
     active: ['Không có việc đang làm', 'Thêm việc mới hoặc mở lại một việc đã xong.'],
     done: ['Chưa có việc đã xong', 'Đánh dấu hoàn thành để xem công việc tại đây.']
   };
+  const locks = window.navigator?.locks;
+  const conflict = $('write-conflict');
+  const tabId = Math.random().toString(36).slice(2);
   let tasks = [], filter = 'all', editing = null, erased = null, sequence = 0;
-  try {
+  let memoryOnly = !locks, adding = false;
+
+  function readTasks() {
     const raw = localStorage.getItem(KEY);
-    if (raw !== null) {
-      const data = JSON.parse(raw);
-      const seen = new Set();
-      if (!Array.isArray(data) || !data.every(task => {
-        if (!task || typeof task.id !== 'string' || seen.has(task.id) ||
-            typeof task.title !== 'string' || !task.title.trim() ||
-            typeof task.done !== 'boolean') return false;
-        seen.add(task.id);
-        return true;
-      })) throw new Error('Invalid stored data');
-      tasks = data;
-    }
-  } catch {
-    storageError.hidden = false;
+    if (raw === null) return [];
+    const data = JSON.parse(raw);
+    const seen = new Set();
+    if (!Array.isArray(data) || !data.every(task => {
+      if (!task || typeof task.id !== 'string' || seen.has(task.id) ||
+          typeof task.title !== 'string' || !task.title.trim() ||
+          typeof task.done !== 'boolean') return false;
+      seen.add(task.id);
+      return true;
+    })) throw new Error('Invalid stored data');
+    return data;
   }
-  function save() {
+  try {
+    tasks = readTasks();
+  } catch {
+    memoryOnly = true;
+  }
+  storageError.hidden = !memoryOnly;
+
+  // Re-read and write the shared snapshot while holding the same exclusive
+  // origin lock in every tab. Do not write unprotected if the lock is unavailable.
+  function mutate(change, after, settled = () => {}) {
+    const apply = () => {
+      let current = tasks.map(task => ({...task}));
+      if (!memoryOnly) {
+        try {
+          current = readTasks();
+        } catch {
+          memoryOnly = true;
+        }
+      }
+      const error = change(current);
+      if (!error && !memoryOnly) {
+        try {
+          localStorage.setItem(KEY, JSON.stringify(current));
+        } catch {
+          memoryOnly = true;
+        }
+      }
+      tasks = current;
+      storageError.hidden = !memoryOnly;
+      conflict.hidden = !error;
+      conflict.textContent = error || '';
+      if (error) {
+        render();
+        return;
+      }
+      after();
+    };
+    if (memoryOnly) {
+      try { apply(); } finally { settled(); }
+      return;
+    }
+    let entered = false;
+    Promise.resolve().then(() => locks.request(KEY, () => {
+      entered = true;
+      apply();
+    })).catch(error => {
+      if (entered) throw error;
+      memoryOnly = true;
+      apply();
+    }).finally(settled);
+  }
+  window.addEventListener('storage', event => {
+    if (memoryOnly || (event.key !== KEY && event.key !== null)) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify(tasks));
-      storageError.hidden = true;
+      const active = document.activeElement;
+      const row = active?.closest('li.task');
+      const action = active?.dataset?.action;
+      const selection = action === 'edit-input'
+        ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+      tasks = readTasks();
+      render();
+      if (row && action) {
+        focusAction(row.dataset.id, action);
+        if (selection) $('edit-title')?.setSelectionRange(...selection);
+      }
     } catch {
+      // A later action re-checks storage under the lock before persisting.
       storageError.hidden = false;
     }
-  }
+  });
   function make(tag, text, className) {
     const el = document.createElement(tag);
     if (text) el.textContent = text;
@@ -195,6 +260,12 @@ ul {padding:0; margin:0; list-style:none}
     empty.hidden = rows.length > 0;
     empty.firstElementChild.textContent = states[filter][0];
     empty.lastElementChild.textContent = states[filter][1];
+    // Keep a local draft visible if another tab deleted its task.
+    if (editing && !tasks.some(task => task.id === editing.id) &&
+        (filter === 'all' || editing.task.done === (filter === 'done'))) {
+      rows.unshift(editing.task);
+      empty.hidden = true;
+    }
     list.replaceChildren(...rows.map(makeRow));
   }
   function makeRow(task) {
@@ -232,15 +303,29 @@ ul {padding:0; margin:0; list-style:none}
           input.focus();
           return;
         }
-        task.title = title;
-        editing = null;
-        save();
-        render();
-        focusAction(task.id, 'edit');
-        say('Đã lưu thay đổi: ' + title);
+        const draft = editing;
+        if (draft.pending) return;
+        draft.pending = true;
+        mutate(current => {
+          const latest = current.find(item => item.id === task.id);
+          if (!latest || (latest.title !== draft.task.title && latest.title !== title)) {
+            return 'Thẻ khác đã đổi hoặc xóa việc này. Hãy sao chép bản nháp nếu cần, rồi hủy và kiểm tra lại.';
+          }
+          latest.title = title;
+        }, () => {
+          if (editing === draft) editing = null;
+          render();
+          focusAction(task.id, 'edit');
+          say('Đã lưu thay đổi: ' + title);
+        }, () => {
+          draft.pending = false;
+          if (editing === draft && !conflict.hidden) focusAction(task.id, 'edit-input');
+        });
       });
       const cancelEdit = () => {
+        if (editing.pending) return;
         editing = null;
+        conflict.hidden = true;
         render();
         focusAction(task.id, 'edit');
         say('Đã hủy chỉnh sửa.');
@@ -279,30 +364,48 @@ ul {padding:0; margin:0; list-style:none}
     }
     check.addEventListener('change', () => {
       const next = adjacent();
-      task.done = check.checked;
-      save();
-      render();
-      focusAction(filter === 'all' ? task.id : next, 'toggle');
-      say((task.done ? 'Đã hoàn thành: ' : 'Đã mở lại: ') + task.title);
+      const done = check.checked;
+      let latest;
+      mutate(current => {
+        latest = current.find(item => item.id === task.id);
+        if (!latest) return 'Việc này đã bị xóa ở thẻ khác.';
+        latest.done = done;
+      }, () => {
+        render();
+        focusAction(filter === 'all' ? task.id : next, 'toggle');
+        say((done ? 'Đã hoàn thành: ' : 'Đã mở lại: ') + latest.title);
+      });
     });
     edit.addEventListener('click', () => {
       const original = editing && tasks.find(item => item.id === editing.id);
       if (original && editing.draft !== original.title &&
           !window.confirm('Bỏ bản chỉnh sửa chưa lưu để sửa công việc khác?')) return;
-      editing = {id:task.id, draft:task.title, invalid:false};
+      if (editing?.pending) return;
+      editing = {id:task.id, task:{...task}, draft:task.title, invalid:false};
+      conflict.hidden = true;
       render();
       const input = $('edit-title');
       input.focus();
       input.select();
     });
     remove.addEventListener('click', () => {
-      const next = adjacent(), index = tasks.indexOf(task);
-      erased = {task, index};
-      tasks.splice(index, 1);
-      save();
-      render();
-      focusAction(next, 'delete');
-      say('Đã xóa: ' + task.title + '. Có thể hoàn tác.');
+      const next = adjacent();
+      let deleted;
+      mutate(current => {
+        const index = current.findIndex(item => item.id === task.id);
+        const latest = current[index];
+        if (!latest) return 'Việc này đã bị xóa ở thẻ khác.';
+        if (latest.title !== task.title || latest.done !== task.done) {
+          return 'Việc này đã thay đổi ở thẻ khác. Hãy kiểm tra lại trước khi xóa.';
+        }
+        deleted = {task:latest, index};
+        current.splice(index, 1);
+      }, () => {
+        erased = deleted;
+        render();
+        focusAction(next, 'delete');
+        say('Đã xóa: ' + task.title + '. Có thể hoàn tác.');
+      });
     });
     return row;
   }
@@ -314,20 +417,25 @@ ul {padding:0; margin:0; list-style:none}
       add.focus();
       return;
     }
-    let id;
-    do {
-      id = typeof globalThis.crypto?.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : Date.now().toString(36) + '-' + (++sequence).toString(36);
-    } while (tasks.some(task => task.id === id) || erased?.task.id === id);
-    tasks.unshift({id, title, done:false});
-    if (erased) erased.index++;
-    add.value = '';
-    if (filter === 'done') selectFilter('all');
-    save();
-    render();
-    add.focus();
-    say('Đã thêm: ' + title);
+    if (adding) return;
+    adding = true;
+    const submitted = add.value;
+    mutate(current => {
+      let id;
+      do {
+        id = typeof globalThis.crypto?.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : tabId + '-' + (++sequence).toString(36);
+      } while (current.some(task => task.id === id) || erased?.task.id === id);
+      current.unshift({id, title, done:false});
+    }, () => {
+      if (erased) erased.index++;
+      if (add.value === submitted) add.value = '';
+      if (filter === 'done') selectFilter('all');
+      render();
+      add.focus();
+      say('Đã thêm: ' + title);
+    }, () => { adding = false; });
   });
   add.addEventListener('input', () => setError(add, $('add-error'), false));
   filters.addEventListener('click', event => {
@@ -339,14 +447,17 @@ ul {padding:0; margin:0; list-style:none}
   });
   $('undo').addEventListener('click', () => {
     if (!erased) return;
-    const {task, index} = erased;
-    erased = null;
-    tasks.splice(index, 0, task);
-    if (!visible().includes(task)) selectFilter('all');
-    save();
-    render();
-    focusAction(task.id, 'toggle');
-    say('Đã khôi phục: ' + task.title);
+    const deleted = erased, {task, index} = deleted;
+    mutate(current => {
+      if (current.some(item => item.id === task.id)) return 'Việc này đã được khôi phục.';
+      current.splice(index, 0, task);
+    }, () => {
+      if (erased === deleted) erased = null;
+      if (!visible().includes(task)) selectFilter('all');
+      render();
+      focusAction(task.id, 'toggle');
+      say('Đã khôi phục: ' + task.title);
+    });
   });
   render();
 })();

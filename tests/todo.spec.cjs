@@ -116,6 +116,7 @@ test('regression: another row changing does not erase the current edit draft', a
   await button(page, 'Tất cả').click();
   await expect(editField(page)).toHaveValue('Bản nháp chưa lưu');
   await editField(page).press('Enter');
+  await expect(row(page, 'Bản nháp chưa lưu')).toBeVisible();
   await page.reload();
   await expect(row(page, 'Bản nháp chưa lưu')).toBeVisible();
   await expect(row(page, 'Beta')).toHaveCount(0);
@@ -131,6 +132,70 @@ test('storage failure warns while allowing in-memory work', async ({ page }) => 
   await expect(page.locator('#storage-error')).toBeVisible();
   await page.reload();
   await expect(row(page, 'Việc chưa thể lưu')).toHaveCount(0);
+});
+
+test('regression: a stale tab does not erase another tab’s saved task', async ({ page, context }) => {
+  const other = await context.newPage();
+  // Keep the second tab deliberately stale. The write itself must re-read.
+  await other.addInitScript(() => addEventListener('storage', event => event.stopImmediatePropagation()));
+  await other.goto(url);
+  await add(page, 'Từ tab A');
+  await expect(row(page, 'Từ tab A')).toBeVisible();
+  await page.reload();
+  await expect(row(page, 'Từ tab A')).toBeVisible();
+
+  await add(other, 'Từ tab B');
+  await expect(row(other, 'Từ tab B')).toBeVisible();
+  await page.reload();
+  await expect(row(page, 'Từ tab A')).toBeVisible();
+  await expect(row(page, 'Từ tab B')).toBeVisible();
+});
+
+test('regression: simultaneous additions from one browser context both persist', async ({ page, context }) => {
+  const other = await context.newPage();
+  await other.goto(url);
+  await Promise.all([addInput(page).fill('Cùng lúc A'), addInput(other).fill('Cùng lúc B')]);
+  await Promise.all([addInput(page).press('Enter'), addInput(other).press('Enter')]);
+  // Wait for both own writes before reloading either tab.
+  await expect(page.locator('#status')).toHaveText('Đã thêm: Cùng lúc A');
+  await expect(other.locator('#status')).toHaveText('Đã thêm: Cùng lúc B');
+  await page.reload();
+  await expect(row(page, 'Cùng lúc A')).toBeVisible();
+  await expect(row(page, 'Cùng lúc B')).toBeVisible();
+});
+
+test('regression: a conflicting rename warns and retains the local draft', async ({ page, context }) => {
+  await add(page, 'Tên ban đầu');
+  await expect(row(page, 'Tên ban đầu')).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(url);
+  await edit(row(other, 'Tên ban đầu')).click();
+  await editField(other).fill('Bản nháp B');
+  await edit(row(page, 'Tên ban đầu')).click();
+  await editField(page).fill('Tên từ A');
+  await editField(page).press('Enter');
+  await expect(row(page, 'Tên từ A')).toBeVisible();
+
+  await expect(editField(other)).toHaveValue('Bản nháp B');
+  await editField(other).press('Enter');
+  await expect(other.locator('#write-conflict')).toContainText('Thẻ khác đã đổi hoặc xóa việc này');
+  await expect(editField(other)).toHaveValue('Bản nháp B');
+  await page.reload();
+  await expect(row(page, 'Tên từ A')).toBeVisible();
+});
+
+test('without a write lock, preserve saved data and warn before memory-only work', async ({ page }) => {
+  await add(page, 'Việc đã lưu');
+  await expect(row(page, 'Việc đã lưu')).toBeVisible();
+  await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  await page.reload();
+  await expect(page.locator('#storage-error')).toBeVisible();
+  await expect(row(page, 'Việc đã lưu')).toBeVisible();
+  await add(page, 'Chỉ lưu trong phiên');
+  await expect(row(page, 'Chỉ lưu trong phiên')).toBeVisible();
+  await page.reload();
+  await expect(row(page, 'Việc đã lưu')).toBeVisible();
+  await expect(row(page, 'Chỉ lưu trong phiên')).toHaveCount(0);
 });
 
 test('desktop and 320px mobile, long title and keyboard; capture screenshots', async ({ page }, info) => {
