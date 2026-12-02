@@ -8,7 +8,7 @@ Tại thư mục repo, chạy `python -m http.server 4173` (Windows có thể d�
 
 ## Kiểm thử
 
-Dùng Node.js 20+ và Python 3. Chạy `npm install`, `npx playwright install chromium`, sau đó `npm test`. Playwright tự khởi động máy chủ thử nghiệm. Kịch bản không dùng dữ liệu thật.
+Dùng Node.js 20+ và Python 3. Chạy `npm install`, `npx playwright install chromium`, sau đó `npm test`. Playwright tự khởi động máy chủ thử nghiệm. Kịch bản không dùng dữ liệu thật. Kiểm tra hành vi mô phỏng không cần cài gói: `node tests/todo.behavior.cjs`. Xem [báo cáo QA](docs/QA.md).
 
 ## Giới hạn
 
